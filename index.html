@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<title>Friend Love Board 💖</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+
+<style>
+body{
+  margin:0; min-height:100vh;
+  display:flex; justify-content:center; align-items:center;
+  font-family:Segoe UI,Tahoma;
+  background:linear-gradient(135deg,#ffd6e8,#e0f7ff);
+}
+.card{
+  width:95%; max-width:480px;
+  background:#ffffffcc; backdrop-filter:blur(8px);
+  padding:25px; border-radius:20px;
+  box-shadow:0 10px 25px rgba(0,0,0,.15);
+}
+h2{ text-align:center; color:#ff4d88; }
+input,textarea,select{
+  width:100%; padding:10px; margin:6px 0;
+  border-radius:10px; border:1px solid #ddd;
+}
+button{
+  width:100%; margin-top:8px;
+  border:none; border-radius:999px;
+  padding:10px;
+  background:#ff4d88; color:#fff;
+  cursor:pointer;
+}
+button:hover{ background:#ff2f75; }
+.link{ text-align:center; color:#ff4d88; cursor:pointer; margin-top:10px; }
+.msg{ background:#fff; padding:10px; border-radius:12px; margin:6px 0; }
+
+.popup{
+  position:fixed; top:20px; right:20px;
+  background:#ff4d88; color:white;
+  padding:14px 20px; border-radius:14px;
+  box-shadow:0 10px 20px rgba(0,0,0,.25);
+  animation:slide .4s ease, fade 3s ease 3s forwards;
+  z-index:9999;
+}
+@keyframes slide{ from{transform:translateX(120%)} to{transform:none} }
+@keyframes fade{ to{opacity:0} }
+</style>
+</head>
+
+<body>
+<div class="card" id="app"></div>
+
+<!-- Firebase -->
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+import {
+  getFirestore, collection, addDoc, getDocs,
+  query, where, onSnapshot, orderBy, serverTimestamp
+} from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+
+/* 🔴 ใส่ Firebase config ของคุณตรงนี้ */
+const firebaseConfig = {
+  apiKey: "AIzaSyBRaAhusf_ndkWHy9F1hXmF1ur86FRjq9g",
+  authDomain: "friend-love-board.firebaseapp.com",
+  projectId: "friend-love-board",
+};
+
+const appFB = initializeApp(firebaseConfig);
+const db = getFirestore(appFB);
+
+const app = document.getElementById("app");
+let currentUser = localStorage.getItem("user");
+
+/* ---------- UI ---------- */
+function popup(msg){
+  const p=document.createElement("div");
+  p.className="popup"; p.innerHTML=msg;
+  document.body.appendChild(p);
+  setTimeout(()=>p.remove(),4000);
+}
+
+function loginView(){
+  app.innerHTML=`
+  <h2>เข้าสู่ระบบ 💕</h2>
+  <input id="u" placeholder="ชื่อผู้ใช้">
+  <input id="p" type="password" placeholder="รหัสผ่าน">
+  <button onclick="login()">เข้าสู่ระบบ</button>
+  <div class="link" onclick="registerView()">สมัครสมาชิก</div>`;
+}
+
+function registerView(){
+  app.innerHTML=`
+  <h2>สมัครสมาชิก ✨</h2>
+  <input id="u" placeholder="ชื่อผู้ใช้">
+  <input id="p" type="password" placeholder="รหัสผ่าน">
+  <button onclick="register()">สมัคร</button>
+  <div class="link" onclick="loginView()">⬅ กลับ</div>`;
+}
+
+function mainView(){
+  app.innerHTML=`
+  <h2>สวัสดี ${currentUser} 💖</h2>
+  <button onclick="sendView()">✉️ ส่งจดหมาย</button>
+  <button onclick="inboxView()">📥 กล่องจดหมาย</button>
+  <button onclick="boardView()">📢 บอร์ดกลาง</button>
+  <button onclick="logout()">ออกจากระบบ</button>`;
+}
+
+/* ---------- Actions ---------- */
+window.register = async ()=>{
+  await addDoc(collection(db,"users"),{user:u.value,pass:p.value});
+  popup("สมัครสำเร็จ 🎉");
+  loginView();
+};
+
+window.login = async ()=>{
+  const q=query(collection(db,"users"),
+    where("user","==",u.value),
+    where("pass","==",p.value)
+  );
+  const snap=await getDocs(q);
+  if(snap.empty) return alert("ข้อมูลไม่ถูกต้อง");
+  currentUser=u.value;
+  localStorage.setItem("user",currentUser);
+  mainView();
+};
+
+window.logout=()=>{
+  localStorage.removeItem("user");
+  currentUser=null;
+  loginView();
+};
+
+window.sendView = async ()=>{
+  const snap=await getDocs(collection(db,"users"));
+  let opt="";
+  snap.forEach(d=>{
+    if(d.data().user!==currentUser)
+      opt+=`<option>${d.data().user}</option>`;
+  });
+  app.innerHTML=`
+  <h2>ส่งจดหมาย 💌</h2>
+  <select id="to">${opt}</select>
+  <textarea id="text" rows="3"></textarea>
+  <button onclick="send()">ส่ง</button>
+  <div class="link" onclick="mainView()">⬅ กลับ</div>`;
+};
+
+window.send=async()=>{
+  await addDoc(collection(db,"letters"),{
+    from:currentUser,to:to.value,text:text.value,
+    time:serverTimestamp()
+  });
+  popup("ส่งแล้ว 💖");
+  mainView();
+};
+
+window.inboxView=()=>{
+  app.innerHTML=`<h2>กล่องจดหมาย 📥</h2><div id="box"></div>
+  <div class="link" onclick="mainView()">⬅ กลับ</div>`;
+  onSnapshot(
+    query(collection(db,"letters"),where("to","==",currentUser),orderBy("time","desc")),
+    snap=>{
+      box.innerHTML="";
+      snap.forEach(d=>{
+        box.innerHTML+=`<div class="msg"><b>${d.data().from}</b><br>${d.data().text}</div>`;
+      });
+      popup("💌 มีจดหมายใหม่");
+    }
+  );
+};
+
+window.boardView=()=>{
+  app.innerHTML=`
+  <h2>บอร์ดกลาง 💬</h2>
+  <textarea id="b"></textarea>
+  <button onclick="post()">โพสต์</button>
+  <div id="board"></div>
+  <div class="link" onclick="mainView()">⬅ กลับ</div>`;
+  onSnapshot(query(collection(db,"board"),orderBy("time","desc")),snap=>{
+    board.innerHTML="";
+    snap.forEach(d=>{
+      board.innerHTML+=`<div class="msg"><b>${d.data().from}</b><br>${d.data().text}</div>`;
+    });
+  });
+};
+
+window.post=async()=>{
+  await addDoc(collection(db,"board"),{
+    from:currentUser,text:b.value,time:serverTimestamp()
+  });
+  b.value="";
+};
+
+currentUser ? mainView() : loginView();
+</script>
+</body>
+</html>
